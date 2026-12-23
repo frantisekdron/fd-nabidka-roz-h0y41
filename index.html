@@ -722,18 +722,44 @@ footer .sign.lp img.fdlogo{margin:0}
 <button id="fbgo" type="button">💬 Napsat nám</button>
 <div class="vmodal" id="vmodal"><div class="box"><button class="x" id="vx" aria-label="Zavřít">✕</button><iframe id="vfr" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe></div></div>
 
+<script>/* Odeslání do naší schránky (nabidky/_web/schranka/, od 22. 12. 2026 místo ntfy.sh, které zprávy z webů nebere).
+   fdPosli(kanál, {title, message, tags, click, id, cas}, odchod) splní slib, až když schránka potvrdí uložení, jinak skončí chybou.
+   Druhý pokus se stejným textem má stejné id, takže se u nás nic nezdvojí. Bez vlastních hlaviček, Google je z cizí stránky nepustí.
+   fdHlaska(věta, text) ukáže klientovi, že se něco nedostalo k nám, a nabídne mu e-mail; fdHlaska() ji schová. */
+(function(){
+  var ADRESA='https://script.google.com/macros/s/AKfycbwx-6KRlPfW48vY2iNDpIjnICmi3XqZI6yuV7VwgwmaAY8zRJ_DgO7Ccs6GdDlCsReN/exec', ceka={};
+  function nid(){try{return crypto.randomUUID()}catch(e){return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)}}
+  window.fdPosli=function(kanal,z,odchod){
+    var k=JSON.stringify([kanal,z.title,z.message]), id=z.id||ceka[k]||(ceka[k]=nid()), c, t;
+    var o={method:'POST',credentials:'omit',body:JSON.stringify({kanal:kanal,id:id,title:z.title||'',message:z.message,tags:z.tags||[],click:z.click||location.origin+location.pathname,cas:z.cas||0})};
+    if(odchod) o.keepalive=true;
+    else if(window.AbortController){c=new AbortController();o.signal=c.signal;t=setTimeout(function(){c.abort()},30000);}
+    return fetch(ADRESA,o).then(function(r){return r.json()}).then(function(j){clearTimeout(t);if(!j||j.ok!==true) throw new Error(j&&j.chyba||'odmitnuto');delete ceka[k];return {ok:true,id:id}},function(e){clearTimeout(t);throw e});
+  };
+  window.fdPosli.relace=nid().slice(0,13);
+  window.fdHlaska=function(veta,text){
+    var el=document.getElementById('fd-hlaska'), a;
+    if(!veta){if(el) el.style.display='none';return}
+    if(!el){el=document.createElement('div');el.id='fd-hlaska';el.setAttribute('role','status');document.body.appendChild(el);
+      el.style.cssText='position:fixed;left:12px;bottom:72px;z-index:99;max-width:min(360px,calc(100vw - 24px));background:#0e1310;color:#f0b59f;border:1px solid #e08a6a;border-radius:10px;padding:10px 14px;font:500 13px/1.45 Inter,system-ui,sans-serif;box-shadow:0 12px 30px -8px rgba(0,0,0,.7)';}
+    el.textContent=veta+' ';el.style.display='block';
+    a=document.createElement('a');a.textContent='Poslat e-mailem';a.style.color='#e6cf9a';
+    a.href='mailto:honza@frantisekdron.cz?subject='+encodeURIComponent(document.title)+'&body='+encodeURIComponent(text||'');el.appendChild(a);
+  };
+})();
+</script>
 <script>
 (function(){
   var TOPIC='fd-nabidky-48c2f0103d78', OFFER='Pozemek 894 Roztoky · Studio A (Veselý)', EXPIRES='2027-01-31';
   var KEY='fdn:'+location.pathname, q=new URLSearchParams(location.search), me=q.has('fd');
-  if(new Date()>new Date(EXPIRES+'T00:00:00')){
+  if(new Date()>new Date(EXPIRES+'T23:59:59')){
     document.body.innerHTML='<div class="expired"><div><div class="eyebrow" style="display:inline-block">FrantišekDron</div><h1>Platnost odkazu skončila</h1><p>Napište nám a pošleme aktuální nabídku: honza@frantisekdron.cz · +420 723 707 958</p></div></div>';
     return;
   }
   var st={}; try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
   function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
   function ping(title,msg,tags){
-    return fetch('https://ntfy.sh/',{method:'POST',body:JSON.stringify({topic:TOPIC,title:title,message:msg,tags:tags||[],click:location.origin+location.pathname})});
+    return fdPosli('nabidky',{title:title,message:msg,tags:tags||[],click:location.origin+location.pathname});
   }
   function dev(){var u=navigator.userAgent;return (/iPhone|iPad/.test(u)?'iPhone/iPad':/Android/.test(u)?'Android':/Mac/.test(u)?'Mac':/Windows/.test(u)?'Windows':'jiné')+(/Mobi/.test(u)?', mobil':'')}
   // zaškrtávátka — každá změna se odešle sama (5 s po posledním kliknutí, při zavření stránky hned)
@@ -750,9 +776,7 @@ footer .sign.lp img.fdlogo{margin:0}
   function tickMsg(){var t=ticked(); return 'Zaškrtnuto: '+(t.length?t.join(', '):'nic');}
   function sendTicks(beacon){
     timer=null; var m=tickMsg(); if(m===st.sentTicks) return;
-    var body=JSON.stringify({topic:TOPIC,title:OFFER+' · zaškrtnutí',message:m,tags:['ballot_box_with_check'],click:location.origin+location.pathname});
-    if(beacon&&navigator.sendBeacon){ if(navigator.sendBeacon('https://ntfy.sh/',body)){st.sentTicks=m;save();} return; }
-    fetch('https://ntfy.sh/',{method:'POST',body:body}).then(function(r){if(r.ok){st.sentTicks=m;save();}}).catch(function(){});
+    fdPosli('nabidky',{title:OFFER+' · zaškrtnutí',message:m,tags:['ballot_box_with_check']},beacon===true).then(function(){st.sentTicks=st.doslo=m;save();fdHlaska();}).catch(function(){fdHlaska('Váš výběr se k nám nedostal.',m)});
   }
   addEventListener('pagehide',function(){ if(timer){clearTimeout(timer);sendTicks(true);} });
   document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden'&&timer){clearTimeout(timer);sendTicks(true);} });
@@ -775,6 +799,7 @@ footer .sign.lp img.fdlogo{margin:0}
     }).catch(function(){s.className='st err';s.textContent='Nepodařilo se odeslat. Napište prosím na honza@frantisekdron.cz.'}).finally(function(){b.disabled=false});
   });
   document.getElementById('fbgo').addEventListener('click',function(){document.getElementById('info').scrollIntoView({behavior:'smooth'});setTimeout(function(){ta.focus()},600)});
+  if(!me&&st.doslo===undefined&&ticked().length){st.sentTicks='';sendTicks();}   // výběr z doby výpadku (16.–22. 12. 2026) se pošle sám
   // první otevření člověkem (ne roboty, ne odkaz s ?fd)
   if(!me&&!st.opened){
     var ua=navigator.userAgent||'', robot=navigator.webdriver||/Headless|bot|crawl|spider|slurp|preview|Lighthouse|PhantomJS|python|curl|wget/i.test(ua)
